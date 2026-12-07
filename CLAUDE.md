@@ -20,7 +20,7 @@ This repo is developed by SDDM: a local poller picks up GitHub issues labelled
 
 | Path | Purpose |
 |---|---|
-| `.sddm/tools/` | Core allowed (`core.json`) and denied (`denial.json`) tools |
-| `.sddm/stack/` | Stack tool files selected for this repo |
+| `.sddm/stacks/.core/` | Stack every SDDM repo imports |
+| `.sddm/stacks/<stack>/` | Stacks chosen for this repo; each has `tools_approved.json` and `tools_denied.json` |
 | `.sddm/scripts/setup.ps1` | One-time local setup, run by `sddm new` / `sddm adopt` |
 | `tests/acceptance/` | Locked acceptance tests |

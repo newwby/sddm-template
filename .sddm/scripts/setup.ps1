@@ -14,32 +14,29 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
-$root    = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$fwTools = Join-Path $FrameworkPath 'tools'
+$root      = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$fwStacks  = Join-Path $FrameworkPath 'stacks'
+$repoStacks = Join-Path $root '.sddm/stacks'
 
-function Copy-IfMissing($From, $To) {
-    if (Test-Path $To) { Write-Warning "Kept existing $To"; return }
-    New-Item -ItemType Directory -Force (Split-Path $To) | Out-Null
-    Copy-Item $From $To
+# 1. Stacks: copy '.core' (every repo imports it) plus each chosen stack folder
+foreach ($s in @('.core') + $Stack) {
+    $dest = Join-Path $repoStacks $s
+    if (Test-Path $dest) { Write-Warning "Kept existing .sddm/stacks/$s"; continue }
+    New-Item -ItemType Directory -Force $repoStacks | Out-Null
+    Copy-Item (Join-Path $fwStacks $s) $dest -Recurse
 }
 
-# 1. Tool files: core + always-denied into .sddm/tools, stacks into .sddm/stack
-Copy-IfMissing (Join-Path $fwTools 'core.json')   (Join-Path $root '.sddm/tools/core.json')
-Copy-IfMissing (Join-Path $fwTools 'denial.json') (Join-Path $root '.sddm/tools/denial.json')
-foreach ($s in $Stack) {
-    Copy-IfMissing (Join-Path $fwTools "stack/$s.json") (Join-Path $root ".sddm/stack/$s.json")
+# 2. .claude/settings.json permissions = union of every stack's approved / denied tools
+$allow = @(); $deny = @()
+Get-ChildItem $repoStacks -Directory -Force | ForEach-Object {
+    $a = Join-Path $_.FullName 'tools_approved.json'
+    $d = Join-Path $_.FullName 'tools_denied.json'
+    if (Test-Path $a) { $allow += @(Get-Content $a -Raw | ConvertFrom-Json) }
+    if (Test-Path $d) { $deny  += @(Get-Content $d -Raw | ConvertFrom-Json) }
 }
-
-# 2. .claude/settings.json permissions = core + stacks allowed, denial denied
-$read  = { param($p) Get-Content $p -Raw | ConvertFrom-Json }
-$allow = @((& $read (Join-Path $root '.sddm/tools/core.json')).allow)
-Get-ChildItem (Join-Path $root '.sddm/stack') -Filter '*.json' | ForEach-Object {
-    $allow += (& $read $_.FullName).allow
-}
-$deny = @((& $read (Join-Path $root '.sddm/tools/denial.json')).deny)
 
 $settingsPath = Join-Path $root '.claude/settings.json'
-$settings = if (Test-Path $settingsPath) { & $read $settingsPath } else { [pscustomobject]@{} }
+$settings = if (Test-Path $settingsPath) { Get-Content $settingsPath -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
 $settings | Add-Member -Force permissions ([pscustomobject]@{
     allow = @($allow | Select-Object -Unique)
     deny  = @($deny  | Select-Object -Unique)
