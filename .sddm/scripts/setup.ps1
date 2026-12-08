@@ -67,16 +67,15 @@ if ($info.isPrivate) {
     Write-Host 'Private repo: skipping branch protection (not available on free plan).'
 }
 else {
-    # Blocks force-push and deletion of the default branch. Required CI checks are
-    # added in milestone 3, once ci.yml exists.
+    # Blocks force-push and deletion, and requires the ci.yml jobs to pass.
     @{
-        required_status_checks        = $null
+        required_status_checks        = @{ strict = $false; contexts = @('acceptance-lock', 'tests') }
         enforce_admins                = $true
         required_pull_request_reviews = $null
         restrictions                  = $null
         allow_force_pushes            = $false
         allow_deletions               = $false
-    } | ConvertTo-Json | gh api -X PUT "repos/$Repo/branches/$($info.defaultBranchRef.name)/protection" --input - | Out-Null
+    } | ConvertTo-Json -Depth 5 | gh api -X PUT "repos/$Repo/branches/$($info.defaultBranchRef.name)/protection" --input - | Out-Null
     Write-Host "Protected branch $($info.defaultBranchRef.name)."
 }
 
