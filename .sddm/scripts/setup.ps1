@@ -18,28 +18,26 @@ $root      = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $fwStacks  = Join-Path $FrameworkPath 'stacks'
 $repoStacks = Join-Path $root '.sddm/stacks'
 
-# 1. Stacks: copy '.core' (every repo imports it) plus each chosen stack folder
-foreach ($s in @('.core') + $Stack) {
+# 1. Stacks: copy every autoload ('.'-prefixed) framework stack plus each chosen stack
+$autoload = @(Get-ChildItem $fwStacks -Directory -Force | Where-Object Name -Like '.*' | ForEach-Object Name)
+foreach ($s in $autoload + $Stack) {
     $dest = Join-Path $repoStacks $s
     if (Test-Path $dest) { Write-Warning "Kept existing .sddm/stacks/$s"; continue }
     New-Item -ItemType Directory -Force $repoStacks | Out-Null
     Copy-Item (Join-Path $fwStacks $s) $dest -Recurse
 }
 
-# 2. .claude/settings.json permissions = union of every stack's approved / denied tools
-$allow = @(); $deny = @()
-Get-ChildItem $repoStacks -Directory -Force | ForEach-Object {
-    $a = Join-Path $_.FullName 'tools_approved.json'
-    $d = Join-Path $_.FullName 'tools_denied.json'
-    if (Test-Path $a) { $allow += @(Get-Content $a -Raw | ConvertFrom-Json) }
-    if (Test-Path $d) { $deny  += @(Get-Content $d -Raw | ConvertFrom-Json) }
-}
+# 2. .claude/settings.json permissions = autoload stacks only. Task stacks are added
+#    per run by the poller, from the issue's `Stacks:` line (see resolve-tools.ps1).
+$tools = & (Join-Path $PSScriptRoot 'resolve-tools.ps1') -StacksPath $repoStacks
+$allow = $tools.allow
+$deny  = $tools.deny
 
 $settingsPath = Join-Path $root '.claude/settings.json'
 $settings = if (Test-Path $settingsPath) { Get-Content $settingsPath -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
 $settings | Add-Member -Force permissions ([pscustomobject]@{
-    allow = @($allow | Select-Object -Unique)
-    deny  = @($deny  | Select-Object -Unique)
+    allow = @($allow)
+    deny  = @($deny)
 })
 New-Item -ItemType Directory -Force (Split-Path $settingsPath) | Out-Null
 $settings | ConvertTo-Json -Depth 10 | Set-Content $settingsPath -Encoding utf8NoBOM

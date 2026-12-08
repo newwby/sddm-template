@@ -20,7 +20,20 @@ This repo is developed by SDDM: a local poller picks up GitHub issues labelled
 
 | Path | Purpose |
 |---|---|
-| `.sddm/stacks/.core/` | Stack every SDDM repo imports |
-| `.sddm/stacks/<stack>/` | Stacks chosen for this repo; each has `tools_approved.json` and `tools_denied.json` |
+| `.sddm/stacks/.<name>/` | Autoload stacks (e.g. `.core`, or a repo's own `.myproject`): always loaded |
+| `.sddm/stacks/<stack>/` | Task stacks: loaded only when the issue names them |
+| `.sddm/scripts/resolve-tools.ps1` | Works out the allowed / denied tools for a run |
 | `.sddm/scripts/setup.ps1` | One-time local setup, run by `sddm new` / `sddm adopt` |
 | `tests/acceptance/` | Locked acceptance tests |
+
+## Stacks
+
+Each stack folder has `tools_approved.json` and `tools_denied.json` (JSON arrays of rules).
+An issue names its task stacks on one line of its body, in load order:
+
+```
+Stacks: python, npm
+```
+
+Load order is task stacks (issue order), then autoload stacks (A-Z). On a conflict the
+later stack wins, so autoload stacks beat task stacks, and `.myproject` beats `.core`.
