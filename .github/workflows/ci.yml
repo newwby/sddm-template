@@ -1,0 +1,65 @@
+# SDDM CI: runs without any agent. The poller merges a PR only when these pass.
+name: sddm-ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  # Agents must not write their own tests: block changes to tests/acceptance/
+  # unless the PR carries sddm:write-tests (a separate, test-writing issue).
+  acceptance-lock:
+    runs-on: ubuntu-latest
+    if: ${{ !github.event.repository.is_template }}   # the template repo itself has no tests
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Block tests/acceptance changes without sddm:write-tests
+        env:
+          WRITE_TESTS: ${{ contains(github.event.pull_request.labels.*.name, 'sddm:write-tests') }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE...$HEAD" -- tests/acceptance/)
+          if [ -n "$changed" ] && [ "$WRITE_TESTS" != "true" ]; then
+            echo "::error::PR modifies tests/acceptance/ without the sddm:write-tests label:"
+            echo "$changed"
+            exit 1
+          fi
+
+  # Runs the acceptance tests through each stack's ci.sh.
+  # Skipped (counts as passing) on sddm:write-tests PRs, whose new tests are
+  # expected to fail until a later issue implements them.
+  tests:
+    runs-on: ubuntu-latest
+    if: ${{ !github.event.repository.is_template && !contains(github.event.pull_request.labels.*.name, 'sddm:write-tests') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+      - name: Require acceptance tests
+        run: |
+          if [ -z "$(find tests/acceptance -type f ! -name .gitkeep)" ]; then
+            echo "::error::No acceptance tests in tests/acceptance/"
+            exit 1
+          fi
+      - name: Run each stack's ci.sh
+        run: |
+          scripts=$(find .sddm/stacks -mindepth 2 -maxdepth 2 -name ci.sh | sort)
+          if [ -z "$scripts" ]; then
+            echo "::error::No stack in .sddm/stacks/ has a ci.sh"
+            exit 1
+          fi
+          for s in $scripts; do
+            echo "::group::$s"
+            bash "$s"
+            echo "::endgroup::"
+          done

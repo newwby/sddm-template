@@ -25,6 +25,7 @@ This repo is developed by SDDM: a local poller picks up GitHub issues labelled
 | `.sddm/scripts/resolve-tools.ps1` | Works out the allowed / denied tools for a run |
 | `.sddm/scripts/setup.ps1` | One-time local setup, run by `sddm new` / `sddm adopt` |
 | `tests/acceptance/` | Locked acceptance tests |
+| `.github/workflows/ci.yml` | Lock on `tests/acceptance/` + runs each stack's `ci.sh` |
 
 ## Stacks
 
